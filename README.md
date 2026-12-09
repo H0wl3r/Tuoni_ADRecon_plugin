@@ -1,6 +1,25 @@
 # ADRecon Plugin
 
-Active Directory reconnaissance plugin for the Tuoni C2 framework. Enumerates users, computers, groups, trusts, service accounts, password policies, GPOs, sessions, and privileged group membership, producing BloodHound CE-compatible JSON output.
+**Version 1.0.0** | Active Directory reconnaissance for the [Tuoni](https://github.com/shell-dot/tuoni) C2 framework.
+
+Runs entirely inside the Tuoni beacon — no binary dropped to disk, no new process. Uses the beacon's existing process token to query LDAP with Kerberos session encryption by default. Quick mode returns high-value findings in seconds with minimal footprint. Full enumeration produces structured JSON or a BloodHound CE v5 ZIP ready to import directly into the graph.
+
+---
+
+## Requirements
+
+- Tuoni server with plugin SDK 0.15.0
+- An implant running on a Windows host with network access to a domain controller
+- Docker (for building from source)
+
+---
+
+## Build and install
+
+```sh
+make build      # compiles the .NET exec-units and packages the JAR
+make install    # builds, copies the JAR to Tuoni, and restarts the server
+```
 
 ---
 
@@ -8,33 +27,39 @@ Active Directory reconnaissance plugin for the Tuoni C2 framework. Enumerates us
 
 ### `ADRecon` — full domain enumeration
 
-Collects all AD object categories and writes one BloodHound-compatible JSON file per entity type, plus privileged group membership and password policies.
+Collects all AD object categories. Output is structured JSON by default; pass `bloodhound: true` to produce a BloodHound CE v5 ZIP instead.
 
 **Parameters**
 
-| Parameter | Type | Description |
-|-----------|------|-------------|
-| `domain` | string | FQDN or IP of a domain controller (optional; auto-discovered via DNS if omitted) |
-| `username` | string | Bind username (optional; uses current token if omitted) |
-| `password` | string | Bind password (optional) |
-| `quick` | bool | Run targeted queries only — see [Quick mode](#adrecon---quick-mode) |
-| `acls` | bool | Collect DACL ACEs for all objects and embed in BloodHound output — see [ACL collection](#--acls-flag) |
-| `pagesize` | int | LDAP page size (default 500) |
-| `delay` | int | Inter-request delay in milliseconds (opsec pacing) |
+| Parameter | Type | Default | Description |
+|-----------|------|---------|-------------|
+| `domain` | string | auto | FQDN or IP of a domain controller (auto-discovered via DNS if omitted) |
+| `username` | string | | Bind username (uses current process token if omitted) |
+| `password` | string | | Bind password |
+| `authMode` | string | `negotiate` | Authentication mode: `negotiate` (Kerberos with NTLM fallback) or `kerberos` (pure Kerberos, avoids NTLM relay exposure) |
+| `useTls` | bool | false | Connect via LDAPS on port 636 |
+| `quick` | bool | false | Run targeted queries only — see [Quick mode](#adrecon-quick-mode) |
+| `bloodhound` | bool | false | Produce a BloodHound CE v5 ZIP instead of per-category JSON |
+| `acls` | bool | false | Collect DACL ACEs — see [ACL collection](#acl-collection-acls-true) |
+| `pagesize` | int | 500 | LDAP page size |
+| `delay` | int | 100 | Inter-request delay in milliseconds (opsec pacing) |
 
-**Output files**
+**Default output files**
 
 | File | Description |
 |------|-------------|
-| `ADRecon-Summary.json` | Human-readable summary: domain stats, high-value findings, privileged group membership |
-| `BloodHound-Users.json` | BH CE v5 users ingest — all user objects with properties, delegation, SIDHistory, ACEs |
-| `BloodHound-Computers.json` | BH CE v5 computers ingest — all computer objects with delegation, RBCD, ACEs |
-| `BloodHound-Groups.json` | BH CE v5 groups ingest — all group objects with member lists resolved to SIDs |
-| `BloodHound-Domains.json` | BH CE v5 domain ingest — domain object, trusts, ACEs |
-| `ADRecon-HighValueGroups.json` | Privileged group membership with effective (nested) member resolution |
+| `ADRecon-Summary.json` | Prioritised findings summary: domain stats, high-value findings, privileged group membership |
+| `ADRecon-Users.json` | All user objects with UAC flags, SPNs, delegation, SIDHistory, timestamps |
+| `ADRecon-Computers.json` | All computer objects with delegation, RBCD, dormancy flags |
+| `ADRecon-Groups.json` | All group objects with fully resolved member lists |
+| `ADRecon-Domains.json` | Domain object and trust topology |
+| `ADRecon-Trusts.json` | Domain trusts |
+| `ADRecon-ServiceAccounts.json` | SPN-bearing service accounts with risk annotations |
 | `ADRecon-PasswordPolicies.json` | Default and fine-grained password policies with weakness annotations |
+| `ADRecon-GPOs.json` | GPO metadata, owner, DACL, and gPLink associations |
+| `ADRecon-HighValueGroups.json` | Privileged group membership with effective (nested) member resolution |
 
-**Start with `ADRecon-Summary.json`** for a quick human-readable overview. It contains domain stats, high-value findings (AS-REP roastable, Kerberoastable, unconstrained delegation, password policy weaknesses), and privileged group membership — all in one file. Example:
+**Start with `ADRecon-Summary.json`** for an immediate overview. It contains domain stats, prioritised findings, and privileged group membership in one file:
 
 ```json
 {
@@ -56,15 +81,17 @@ Collects all AD object categories and writes one BloodHound-compatible JSON file
 }
 ```
 
-The four `BloodHound-*.json` files can be imported directly into BloodHound CE using the **Upload Data** button. The format is CE v5 (`"version": 5`, `"methods": 0`).
-
 ---
 
-### `ADRecon --quick` — targeted high-value findings
+### `ADRecon` quick mode
 
-Runs a small set of targeted LDAP queries instead of a full enumeration. Much faster and quieter — typically 6–8 queries total vs. several hundred pages of results. Returns a single findings file.
+```
+ADRecon { quick: true }
+```
 
-**Output file:** `ADRecon-Quick.json`
+Runs 6–8 targeted LDAP queries instead of a full enumeration. Much faster and quieter — no paging through object classes, no security descriptor reads. Returns a single findings file.
+
+**Output:** `ADRecon-Quick.json`
 
 ```json
 {
@@ -76,17 +103,13 @@ Runs a small set of targeted LDAP queries instead of a full enumeration. Much fa
       "severity": "critical",
       "category": "unconstrained-delegation",
       "title": "Unconstrained delegation principals: 2",
-      "detail": "Any Kerberos TGT passing through these principals can be extracted from memory. Coerce authentication from a privileged account to capture and reuse the TGT.",
+      "detail": "Any Kerberos TGT passing through these principals can be extracted from memory.",
       "count": 2,
       "accounts": ["WEB01$", "OLDSERVER$"]
     }
   ],
   "privilegedGroups": [
-    {
-      "group": "Domain Admins",
-      "memberCount": 3,
-      "members": ["Administrator", "svc-mgmt", "jsmith"]
-    }
+    { "group": "Domain Admins", "memberCount": 3, "members": ["Administrator", "svc-mgmt", "jsmith"] }
   ]
 }
 ```
@@ -101,55 +124,54 @@ Runs a small set of targeted LDAP queries instead of a full enumeration. Much fa
 | Machine account quota | `ms-DS-MachineAccountQuota` on domain root |
 | Weak minimum password length | `minPwdLength` < 14 |
 | Account lockout disabled | `lockoutThreshold` = 0 |
-| Privileged group membership | Direct members of DA, EA, Schema Admins, Administrators, Account/Server/Backup/Print Operators, DnsAdmins, GPCO |
+| Privileged group membership | DA, EA, Schema Admins, Administrators, Account/Server/Backup/Print Operators, DnsAdmins, GPCO |
 
 ---
 
 ### Individual sub-commands
 
-Each category can be run in isolation using **ADRecon-Users**, **ADRecon-Computers**, **ADRecon-Groups**, etc. These produce the same per-category raw JSON files as the full run:
+Each category can be run in isolation. All accept the same connection parameters as `ADRecon`.
 
-| Sub-command | Output file | Description |
-|-------------|-------------|-------------|
+| Command | Output file | Description |
+|---------|-------------|-------------|
 | `ADRecon-Users` | `ADRecon-Users.json` | User accounts with UAC flags, SPNs, delegation, timestamps |
-| `ADRecon-Computers` | `ADRecon-Computers.json` | Computer accounts |
-| `ADRecon-Groups` | `ADRecon-Groups.json` | Groups with member lists |
+| `ADRecon-Computers` | `ADRecon-Computers.json` | Computer accounts with delegation, RBCD, dormancy flags |
+| `ADRecon-Groups` | `ADRecon-Groups.json` | Groups with fully resolved member lists |
+| `ADRecon-Domain` | `ADRecon-Domains.json` | Domain object and trust topology |
 | `ADRecon-Trusts` | `ADRecon-Trusts.json` | Domain trusts |
-| `ADRecon-ServiceAccounts` | `ADRecon-ServiceAccounts.json` | Service accounts (gSA/MSA/legacy) |
+| `ADRecon-ServiceAccounts` | `ADRecon-ServiceAccounts.json` | SPN-bearing service accounts (gMSA/MSA/legacy) with risk annotations |
 | `ADRecon-PasswordPolicies` | `ADRecon-PasswordPolicies.json` | Default and fine-grained password policies |
-| `ADRecon-GPOs` | `ADRecon-GPOs.json` | Group Policy Objects |
-| `ADRecon-Sessions` | `ADRecon-Sessions.json` | Live sessions via WTS API and SMB enumeration |
+| `ADRecon-GPOs` | `ADRecon-GPOs.json` | GPO metadata, owner, DACL, gPLink associations |
+| `ADRecon-Sessions` | `ADRecon-Sessions.json` | Live sessions via WTS API and SMB NetSessionEnum (noisy — see opsec notes) |
 
 ---
 
-## `--acls` flag
+## BloodHound CE output
 
-**Off by default.** Enable with `acls: true` to include DACL ACE data in the BloodHound output.
+Pass `bloodhound: true` to any `ADRecon` run to produce a BloodHound CE v5 ZIP instead of per-category JSON files:
 
-### What ACLs are
+```
+ADRecon { bloodhound: true }              # all node properties and memberships, no ACL edges
+ADRecon { bloodhound: true, acls: true }  # includes ACL-derived edges (noisy — see below)
+```
 
-Every Active Directory object has a **security descriptor** containing a Discretionary Access Control List (DACL). The DACL lists which principals hold which permissions on the object — rights such as `GenericAll`, `WriteDacl`, `WriteOwner`, `AddMember`, `AllExtendedRights`, and DCSync-related replication rights. These permissions are the attack surface for privilege escalation paths: a user with `WriteDacl` on a Domain Admin account can grant themselves full control, and a user with `AllExtendedRights` on the domain root can perform DCSync.
+The ZIP contains six entity files: computers, domains, GPOs, groups, OUs, users — all in CE v5 format (`"version": 5`, `"methods": 0`).
 
-BloodHound uses ACE data to build its edge set (e.g., `GenericAll`, `WriteOwner`, `DCSync` edges). Without `--acls`, the BloodHound files produced by this plugin will be missing those edges.
+**Importing:** In BloodHound CE use **Administration → File Ingest** or the **Upload Data** button and upload the ZIP directly.
 
-### Why it is opt-in: detection risk
+**Without `acls: true`:** All node properties (enabled/disabled, UAC flags, delegation config, SPN list, adminCount, timestamps, OS version), group memberships, domain trust edges, SIDHistory, and constrained/unconstrained delegation are populated. Graph edges derived from DACL data (GenericAll, WriteDacl, etc.) will be absent.
 
-Collecting ACL data requires a separate LDAP request per object with `nTSecurityDescriptor` and the `SecurityDescriptorFlagControl` LDAP control. For a domain with 10,000 objects, this means 10,000 additional LDAP queries.
+---
 
-**Microsoft Defender for Identity (MDI)** and similar products watch for:
-- High-volume LDAP queries requesting security descriptors
-- Paging through `nTSecurityDescriptor` on large object sets
+## ACL collection (`acls: true`)
 
-This pattern is a known BloodHound signature and will typically generate a **LDAP Sensitive Attribute Read** or **AD Reconnaissance** alert within minutes of starting. Use `--acls` only when:
-- You have validated that MDI is not deployed or alerting is acceptable
-- You are on a purple team or have explicit authorization for noisy enumeration
-- You are running in a lab environment
+**Off by default.** Enabling ACL collection reads the `nTSecurityDescriptor` attribute for every user, computer, and group object — one additional LDAP request per object. This populates the BloodHound ACL edge set (GenericAll, WriteDacl, WriteOwner, DCSync, etc.) with unexpected delegated rights, filtering out well-known administrative SIDs.
 
-Without `--acls`, the plugin does not touch `nTSecurityDescriptor` at all and produces no ACL-related LDAP traffic.
+**Detection risk:** Microsoft Defender for Identity watches for high-volume `nTSecurityDescriptor` reads. On a domain with thousands of objects this pattern typically triggers an **LDAP Sensitive Attribute Read** or **AD Reconnaissance** alert within minutes. Use `acls: true` only in a lab, on a purple team, or with explicit authorisation.
 
-### What ACE data is collected
+Without `acls: true` the plugin does not touch `nTSecurityDescriptor` and produces no ACL-related LDAP traffic.
 
-When `--acls` is enabled, the plugin reads the DACL of every user, computer, and group object and includes dangerous non-default ACEs in the BloodHound output under each object's `Aces` array:
+**ACE output format:**
 
 ```json
 {
@@ -160,36 +182,28 @@ When `--acls` is enabled, the plugin reads the DACL of every user, computer, and
 }
 ```
 
-Well-known administrative SIDs (Domain Admins, Enterprise Admins, SYSTEM, Administrators, etc.) are filtered out — only unexpected delegated rights appear.
-
----
-
-## BloodHound CE compatibility
-
-Output files conform to the BloodHound CE **v5 ingest format**:
-
-```json
-{
-  "data": [ ... ],
-  "meta": {
-    "type": "users",
-    "count": 42,
-    "version": 5,
-    "methods": 0
-  }
-}
-```
-
-**Importing:** In BloodHound CE, navigate to **Administration → File Ingest** or use the **Upload Data** button on the main graph. Upload all four files (`BloodHound-Users.json`, `BloodHound-Computers.json`, `BloodHound-Groups.json`, `BloodHound-Domains.json`).
-
-**What is populated without `--acls`:** All node properties (enabled/disabled, UAC flags, delegation config, SPN list, adminCount, timestamps, OS version), group memberships, domain trust edges, SIDHistory, constrained/unconstrained delegation. Graph edges that require DACL data (GenericAll, WriteDacl, etc.) will be absent.
-
 ---
 
 ## Opsec notes
 
-- **No tool names in output.** Finding descriptions and technique detail use descriptive language rather than tool names (e.g., "request a service ticket and crack the hash offline" rather than referencing specific tooling). This avoids creating forensic artifacts naming specific offensive tools.
-- **Pacing.** Use the `delay` parameter to add inter-request sleep between LDAP pages. Even 100–200 ms significantly reduces LDAP query rate and lowers the MDI anomaly score.
-- **Quick mode for initial access.** `--quick` performs 6–8 targeted queries against known high-value attributes. It does not page through any object class and does not read security descriptors. It is the least detectable mode.
-- **ACL flag is high risk.** See [ACL collection](#--acls-flag) above.
-- **Sessions.** The `ADRecon-Sessions` command enumerates live sessions via WTS API and SMB `NetSessionEnum`. Both are noisy and will appear in event logs. Use in labs or with explicit authorization.
+| Risk level | Behaviour |
+|------------|-----------|
+| Lowest | `ADRecon { quick: true }` — 6-8 targeted queries, no descriptor reads |
+| Low | `ADRecon {}` — full enumeration, paged at 500 objects, no descriptor reads |
+| High | `ADRecon { acls: true }` — one `nTSecurityDescriptor` read per object, known Microsoft Defender for Identity signature |
+| Noisy | `ADRecon-Sessions` — WTS API and SMB NetSessionEnum appear in Windows event logs |
+
+- **Process token.** By default ADRecon authenticates as the beacon's existing Windows identity with no additional logon event. Explicit credentials are supported but are not the recommended path.
+- **Wire encryption.** LDAP sessions use SASL signing and sealing (Kerberos session encryption) by default, so traffic is not readable in a packet capture without the session key. Set `useTls: true` for LDAPS on port 636 if the environment requires it.
+- **Pacing.** Use `delay` to add inter-request sleep between LDAP pages. Even 100–200 ms meaningfully reduces the LDAP query rate and lowers the Microsoft Defender for Identity anomaly score.
+- **No tool names in output.** Finding descriptions use descriptive language rather than naming specific offensive tools, avoiding forensic artifacts in output files.
+- **Kerberos-only mode.** Set `authMode: kerberos` to force a pure Kerberos bind and avoid the NTLM relay exposure that comes with SPNEGO negotiation.
+
+---
+
+## Screenshots
+
+![Quick mode findings](screenshots/Screenshot%202026-12-09%20210356.png)
+![Full enumeration output](screenshots/Screenshot%202026-12-09%20211525.png)
+![BloodHound CE import](screenshots/Screenshot%202026-12-09%20211637.png)
+![BloodHound attack path graph](screenshots/Screenshot%202026-12-09%20211736.png)
