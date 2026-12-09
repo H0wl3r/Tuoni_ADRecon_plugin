@@ -29,7 +29,7 @@ run on a live target without triggering a detection. When you need the full pict
 ## Author or team
 
 ```
-[TODO: your GitHub username, e.g. @shell-dot] | Discord: [TODO: your handle, e.g. username#0000]
+@H0wl3r | Discord: H0wler
 ```
 
 ---
@@ -37,7 +37,7 @@ run on a live target without triggering a detection. When you need the full pict
 ## Public source repository
 
 ```
-[TODO: https://github.com/<your-username>/<your-repo>]
+https://github.com/H0wl3r/Tuoni_ADRecon_plugin
 ```
 
 ---
@@ -48,17 +48,14 @@ run on a live target without triggering a detection. When you need the full pict
 [TODO: full git commit SHA, e.g. a1b2c3d4e5f6...]
 ```
 
-> Tag or release link (optional): `[TODO: https://github.com/<user>/<repo>/releases/tag/v1.0.0]`
->
-> **Note:** the built JAR SHA-256 is `4732C28EFBDBC3646EC2A5A20708A306FA96EDE12156FD0633F3E0C277E820F8`
-> (101,246 bytes, `command-plugin-adrecon-0.0.1.jar`), verified 2026-11-12.
+> Tag or release link (optional): https://github.com/H0wl3r/Tuoni_ADRecon_plugin/releases/tag/v1.0.0
 
 ---
 
 ## MIT licence
 
 ```
-[TODO: https://github.com/<your-username>/<your-repo>/blob/main/LICENSE]
+https://github.com/H0wl3r/Tuoni_ADRecon_plugin/blob/main/LICENSE
 ```
 
 > **Action needed:** A `LICENSE` file with the MIT licence text does not yet exist
@@ -71,7 +68,7 @@ run on a live target without triggering a detection. When you need the full pict
 
 ```
 Full instructions are in the README:
-https://github.com/<your-username>/<your-repo>/blob/main/README.md
+https://github.com/H0wl3r/Tuoni_ADRecon_plugin/blob/main/README.md
 
 Quick start:
 
@@ -257,5 +254,5 @@ Before submitting, confirm all four items:
 - [ ] Add a `LICENSE` (MIT) file to the repository root
 - [ ] Push a final commit and copy its full SHA into the **Version** field above
 - [ ] Add a demo screenshot or GIF to the **Demo** field above
-- [ ] Fill in GitHub username, Discord handle, and repository URL
+- [ ] Fill in Discord handle
 - [ ] Share the entry in the Tuoni Discord after submitting
