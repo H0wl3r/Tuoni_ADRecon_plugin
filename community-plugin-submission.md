@@ -45,7 +45,7 @@ https://github.com/H0wl3r/Tuoni_ADRecon_plugin
 ## Version submitted for judging
 
 ```
-[TODO: full git commit SHA, e.g. a1b2c3d4e5f6...]
+0a5a60cf627c0c966f387beb163909e170289a63
 ```
 
 > Tag or release link (optional): https://github.com/H0wl3r/Tuoni_ADRecon_plugin/releases/tag/v1.0.0
@@ -93,10 +93,6 @@ Full enumeration + BloodHound CE import
   ADRecon --bloodhound: true --acls: true    # includes ACL edges (GenericAll, WriteDacl, etc.)
   # Upload the ZIP via BloodHound CE → Upload Data (note: acls: true is noisy, see limitations)
 
-Tested on:
-  - Tuoni plugin-sdk: 0.15.0
-  - Target OS: Windows x86 / x64 (DOTNET_DLL and DOTNET_EXE exec-unit formats)
-  - Build host: Linux/WSL with Docker
 ```
 
 ---
@@ -210,30 +206,23 @@ than running everything.
 ```
 Available commands
 
-  ADRecon                  Full domain enumeration — all categories, summary + per-category JSON
-  ADRecon { quick: true }  Quick mode — 6-8 targeted queries, single findings file, minimal footprint
+| Command | Description |
+|---------|-------------|
+| `ADRecon {}` | Full domain enumeration — all categories, summary + per-category JSON |
+| `ADRecon { quick: true }` | Quick mode — 6-8 targeted queries, single findings file, minimal footprint |
+| `ADRecon { bloodhound: true }` | BloodHound CE v5 ZIP (computers, domains, GPOs, groups, OUs, users) ready to upload |
+| `ADRecon { bloodhound: true, acls: true }` | As above with ACL edges (GenericAll, WriteDacl, etc.) included — noisy, opt-in |
+| `ADRecon-Users` | User accounts with UAC flags, SPNs, delegation, timestamps |
+| `ADRecon-Computers` | Computer accounts with delegation, RBCD, dormancy flags |
+| `ADRecon-Groups` | Groups with fully resolved member lists |
+| `ADRecon-Domain` | Domain object and trust topology |
+| `ADRecon-Trusts` | Domain trusts |
+| `ADRecon-ServiceAccounts` | SPN-bearing service accounts with risk annotations (gMSA/MSA/legacy) |
+| `ADRecon-PasswordPolicies` | Default and fine-grained password policies with weakness flags |
+| `ADRecon-GPOs` | GPO metadata, owner, DACL, and gPLink associations |
+| `ADRecon-Sessions` | Live sessions via WTS API and SMB NetSessionEnum (noisy — see limitations) |
 
-  Focused sub-commands (single category each):
-  ADRecon-Users            User accounts with UAC flags, SPNs, delegation, timestamps
-  ADRecon-Computers        Computer accounts with delegation, RBCD, dormancy flags
-  ADRecon-Groups           Groups with fully resolved member lists
-  ADRecon-Domain           Domain object and trust topology
-  ADRecon-Trusts           Domain trusts
-  ADRecon-ServiceAccounts  SPN-bearing service accounts with risk annotations (gMSA/MSA/legacy)
-  ADRecon-PasswordPolicies Default and fine-grained password policies with weakness flags
-  ADRecon-GPOs             GPO metadata, owner, DACL, and gPLink associations
-  ADRecon-Sessions         Live sessions via WTS API and SMB NetSessionEnum (noisy — see limitations)
 
-  BloodHound CE output:
-  ADRecon { bloodhound: true }   Produces a BloodHound CE v5 ZIP (computers, domains, GPOs,
-                                  groups, OUs, users) ready to upload via BloodHound CE → Upload
-                                  Data. Without acls: true, all node properties and memberships
-                                  are populated; ACL-derived edges (GenericAll, WriteDacl, etc.)
-                                  require acls: true.
-
-Opsec: finding descriptions deliberately avoid naming specific offensive tools to
-reduce forensic artifacts. The delay parameter accepts milliseconds to pace LDAP
-requests and lower anomaly scores.
 ```
 
 ---

@@ -33,3 +33,6 @@ java-plugin/src/main/resources/*.shellcode
 .agents/
 CLAUDE.md
 AGENTS.md
+
+# Submission working draft
+community-plugin-submission.md
