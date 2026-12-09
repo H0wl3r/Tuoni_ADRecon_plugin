@@ -2,7 +2,11 @@
 
 **Version 1.0.0** | Active Directory reconnaissance for the [Tuoni](https://github.com/shell-dot/tuoni) C2 framework.
 
-Runs entirely inside the Tuoni beacon — no binary dropped to disk, no new process. Uses the beacon's existing process token to query LDAP with Kerberos session encryption by default. Quick mode returns high-value findings in seconds with minimal footprint. Full enumeration produces structured JSON or a BloodHound CE v5 ZIP ready to import directly into the graph.
+Most AD collectors get caught. They drop a binary, spawn a process, and flood the domain controller with LDAP queries that Microsoft Defender for Identity flags before the run finishes. You get the data, you also get detected.
+
+ADRecon takes a different approach. It runs as a .NET DLL loaded inside your existing Tuoni beacon, no new process, no file on disk, nothing for EDR to key on. LDAP queries go out as the beacon's own Windows identity with Kerberos session encryption on the wire by default, paged at a rate that looks like normal domain-joined workstation traffic.
+
+When you just need to know where to go next, quick mode runs 6-8 targeted queries covering AS-REP roastable accounts, Kerberoastable SPNs, unconstrained delegation, weak password policies, and privileged group membership. It takes seconds and leaves almost no footprint. When you need the full picture, full enumeration collects every category and writes structured JSON files, or a BloodHound CE v5 ZIP you can drop straight into the graph — no post-processing, no leaving the C2 session to finish the job.
 
 ---
 
